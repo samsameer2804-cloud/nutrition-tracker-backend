@@ -123,6 +123,58 @@ function setGreeting() {
     document.getElementById('currentDate').textContent = new Date().toLocaleDateString('en-US', options);
 }
 
+// Local mock database for fallback (per 100g)
+const LOCAL_NUTRITION_DB = {
+    'apple': { calories: 52, protein: 0.3, carbs: 14, fat: 0.2 },
+    'chicken breast': { calories: 165, protein: 31, carbs: 0, fat: 3.6 },
+    'rice': { calories: 130, protein: 2.7, carbs: 28, fat: 0.3 },
+    'egg': { calories: 155, protein: 13, carbs: 1.1, fat: 11 },
+    'banana': { calories: 89, protein: 1.1, carbs: 23, fat: 0.3 },
+    'avocado': { calories: 160, protein: 2, carbs: 8.5, fat: 15 },
+    'oats': { calories: 389, protein: 16.9, carbs: 66, fat: 6.9 },
+    'salmon': { calories: 208, protein: 20, carbs: 0, fat: 13 },
+    'broccoli': { calories: 34, protein: 2.8, carbs: 6.6, fat: 0.4 },
+    'almonds': { calories: 579, protein: 21, carbs: 22, fat: 50 },
+    'potato': { calories: 77, protein: 2, carbs: 17, fat: 0.1 }
+};
+
+async function fetchNutritionData(foodName) {
+    try {
+        const response = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&query=${encodeURIComponent(foodName)}&pageSize=1`);
+        if (!response.ok) throw new Error('API failed');
+        const data = await response.json();
+        
+        if (data.foods && data.foods.length > 0) {
+            const food = data.foods[0];
+            let protein = 0, carbs = 0, fat = 0, calories = 0;
+            
+            // Extract from foodNutrients array
+            food.foodNutrients.forEach(n => {
+                const name = n.nutrientName.toLowerCase();
+                if (name.includes('protein')) protein = n.value;
+                else if (name.includes('carbohydrate')) carbs = n.value;
+                else if (name.includes('lipid (fat)') || name === 'total lipid (fat)') fat = n.value;
+                else if (name.includes('energy')) calories = n.value;
+            });
+            
+            return { calories, protein, carbs, fat };
+        }
+    } catch (err) {
+        console.warn("USDA API failed or rate limited, using local fallback", err);
+    }
+
+    // Fallback to local DB
+    const searchName = foodName.toLowerCase().trim();
+    for (const [key, value] of Object.entries(LOCAL_NUTRITION_DB)) {
+        if (searchName.includes(key) || key.includes(searchName)) {
+            return value;
+        }
+    }
+    
+    // Generic fallback if completely unknown
+    return { calories: 100, protein: 5, carbs: 10, fat: 5 };
+}
+
 // Setup Form Submission
 function setupForm() {
     const form = document.getElementById('foodForm');
@@ -131,30 +183,41 @@ function setupForm() {
         
         const btn = form.querySelector('.submit-btn');
         const originalText = btn.textContent;
-        btn.textContent = 'Saving...';
+        btn.textContent = 'Calculating...';
         btn.disabled = true;
 
-        const foodEntry = {
-            name: document.getElementById('foodName').value,
-            calories: parseInt(document.getElementById('calories').value),
-            protein: parseFloat(document.getElementById('protein').value),
-            carbs: parseFloat(document.getElementById('carbs').value),
-            fat: parseFloat(document.getElementById('fat').value)
-        };
+        const nameInput = document.getElementById('foodName').value;
+        const qtyInput = parseFloat(document.getElementById('quantity').value);
 
         try {
-            await API.addFood(foodEntry);
-            form.reset();
-            await tryLoadData();
-        } catch (error) {
-            if (error.message === 'Unauthorized') {
-                API.logout();
-                showAuthModal();
-            } else {
-                console.warn('Backend connection failed, using LocalStorage fallback.');
-                simulateLocalAdd(foodEntry);
+            const baseline = await fetchNutritionData(nameInput);
+            const ratio = qtyInput / 100.0;
+            
+            const foodEntry = {
+                name: `${nameInput} (${qtyInput}g)`,
+                calories: Math.round(baseline.calories * ratio),
+                protein: parseFloat((baseline.protein * ratio).toFixed(1)),
+                carbs: parseFloat((baseline.carbs * ratio).toFixed(1)),
+                fat: parseFloat((baseline.fat * ratio).toFixed(1))
+            };
+
+            btn.textContent = 'Saving...';
+            try {
+                await API.addFood(foodEntry);
                 form.reset();
+                await tryLoadData();
+            } catch (err) {
+                if (err.message === 'Unauthorized') {
+                    API.logout();
+                    showAuthModal();
+                } else {
+                    console.warn('Backend connection failed, using LocalStorage fallback.');
+                    simulateLocalAdd(foodEntry);
+                    form.reset();
+                }
             }
+        } catch (globalErr) {
+            alert('An error occurred while calculating macros.');
         } finally {
             btn.textContent = originalText;
             btn.disabled = false;
@@ -315,12 +378,61 @@ window.deleteEntry = async (id) => {
     await tryLoadData();
 };
 
+const RICH_RECIPE_DB = [
+    {
+        category: "Meals",
+        foodName: "Grilled Lemon Herb Salmon",
+        calories: 450, protein: 45, carbs: 10, fat: 22,
+        prep: "Marinate salmon in olive oil, lemon juice, and herbs. Grill for 4-5 mins per side until flaky.",
+        image: "images/recipe_meal.png"
+    },
+    {
+        category: "Snacks",
+        foodName: "Greek Yogurt Berry Bowl",
+        calories: 220, protein: 18, carbs: 20, fat: 8,
+        prep: "Top plain greek yogurt with fresh mixed berries, a drizzle of honey, and sliced almonds.",
+        image: "images/recipe_snack.png"
+    },
+    {
+        category: "Protein Shakes",
+        foodName: "Chocolate Peanut Butter Shake",
+        calories: 320, protein: 30, carbs: 25, fat: 12,
+        prep: "Blend 1 scoop whey, 1 tbsp peanut butter, half banana, and almond milk until smooth.",
+        image: "images/recipe_shake.png"
+    },
+    {
+        category: "Desserts",
+        foodName: "Dark Chocolate Chia Pudding",
+        calories: 280, protein: 10, carbs: 30, fat: 14,
+        prep: "Mix chia seeds, almond milk, and cocoa powder. Refrigerate overnight. Top with raspberries.",
+        image: "images/recipe_dessert.png"
+    }
+];
+
+function generateLocalRecommendations() {
+    const suggestions = [];
+    
+    // Pick one from each category for maximum variety
+    const getByCategory = (cat) => RICH_RECIPE_DB.filter(r => r.category === cat);
+    
+    suggestions.push(getByCategory("Meals")[0]);
+    suggestions.push(getByCategory("Snacks")[0]);
+    suggestions.push(getByCategory("Protein Shakes")[0]);
+    suggestions.push(getByCategory("Desserts")[0]);
+
+    return suggestions;
+}
+
 async function renderRecommendations() {
     const listContainer = document.getElementById('suggestionList');
     if (!listContainer) return;
     
     listContainer.innerHTML = '';
-    const recommendations = await API.getRecommendations();
+    let recommendations = await API.getRecommendations();
+    
+    if (recommendations.length === 0) {
+        recommendations = generateLocalRecommendations();
+    }
     
     if (recommendations.length === 0) {
         listContainer.innerHTML = `<p style="font-size: 0.9rem; color: var(--text-muted); text-align: center; padding: 1rem;">Log more meals to unlock smart suggestions!</p>`;
@@ -329,20 +441,41 @@ async function renderRecommendations() {
 
     recommendations.forEach((rec) => {
         const item = document.createElement('div');
-        item.className = 'suggestion-item';
+        item.className = 'recipe-card';
+        
+        // Calculate percentages for the macro bars
+        const totalMacros = rec.protein + rec.carbs + rec.fat;
+        const pPct = totalMacros ? (rec.protein / totalMacros) * 100 : 0;
+        const cPct = totalMacros ? (rec.carbs / totalMacros) * 100 : 0;
+        const fPct = totalMacros ? (rec.fat / totalMacros) * 100 : 0;
+
         item.innerHTML = `
-            <div class="suggestion-reason">💡 ${rec.reason}</div>
-            <div class="suggestion-header">
-                <div>
-                    <h4>${rec.foodName}</h4>
-                    <div class="food-macros" style="margin-top: 4px;">
-                        <span style="color: var(--text-main)">🔥 ${rec.calories}</span>
-                        <span style="color: var(--protein-color)">P: ${rec.protein}g</span>
-                        <span style="color: var(--carbs-color)">C: ${rec.carbs}g</span>
-                        <span style="color: var(--fat-color)">F: ${rec.fat}g</span>
+            <div class="recipe-image-container">
+                <span class="recipe-category">${rec.category || 'Suggestion'}</span>
+                <img src="${rec.image || 'images/recipe_meal.png'}" alt="${rec.foodName}" class="recipe-image">
+            </div>
+            <div class="recipe-content">
+                <h4>${rec.foodName}</h4>
+                <div class="recipe-nutrition">
+                    <div class="recipe-nutrition-header">
+                        <span>Nutrition</span>
+                        <strong>${rec.calories} kcal</strong>
+                    </div>
+                    <div class="recipe-macro-bars">
+                        <div class="progress-fill rm-pro" style="width: ${pPct}%"></div>
+                        <div class="progress-fill rm-carb" style="width: ${cPct}%"></div>
+                        <div class="progress-fill rm-fat" style="width: ${fPct}%"></div>
+                    </div>
+                    <div class="recipe-macro-legend">
+                        <div class="rm-leg-pro">Pro <span>${rec.protein}g</span></div>
+                        <div class="rm-leg-carb">Carb <span>${rec.carbs}g</span></div>
+                        <div class="rm-leg-fat">Fat <span>${rec.fat}g</span></div>
                     </div>
                 </div>
-                <button class="add-suggestion-btn" onclick='addSuggestion(${JSON.stringify(rec).replace(/'/g, "\\'")})'>+ Add</button>
+                <div class="recipe-prep">
+                    <strong>Prep:</strong> ${rec.prep || rec.reason || 'Easy to make.'}
+                </div>
+                <button class="add-recipe-btn" onclick='addSuggestion(${JSON.stringify(rec).replace(/'/g, "\\'")})'>+ Add to Diary</button>
             </div>
         `;
         listContainer.appendChild(item);

@@ -131,27 +131,13 @@
                     <form id="foodForm">
                         <div class="input-group full-width">
                             <label for="foodName">Meal Name</label>
-                            <input type="text" id="foodName" required placeholder="e.g. Avocado Toast with Egg">
+                            <input type="text" id="foodName" required placeholder="e.g. Apple, Chicken Breast, Rice">
                         </div>
-                        <div class="macros-grid">
-                            <div class="input-group">
-                                <label for="calories">Calories</label>
-                                <input type="number" id="calories" required min="0" placeholder="kcal">
-                            </div>
-                            <div class="input-group">
-                                <label for="protein">Protein</label>
-                                <input type="number" id="protein" required min="0" step="0.1" placeholder="g">
-                            </div>
-                            <div class="input-group">
-                                <label for="carbs">Carbs</label>
-                                <input type="number" id="carbs" required min="0" step="0.1" placeholder="g">
-                            </div>
-                            <div class="input-group">
-                                <label for="fat">Fat</label>
-                                <input type="number" id="fat" required min="0" step="0.1" placeholder="g">
-                            </div>
+                        <div class="input-group full-width" style="margin-top: 1rem;">
+                            <label for="quantity">Quantity (grams)</label>
+                            <input type="number" id="quantity" required min="1" placeholder="e.g. 100">
                         </div>
-                        <button type="submit" class="submit-btn">Log this meal</button>
+                        <button type="submit" class="submit-btn" style="margin-top: 1.5rem;">Calculate & Log Meal</button>
                     </form>
                 </section>
 
@@ -161,10 +147,10 @@
 
         <!-- TAB: Ideal Meals -->
         <div id="tabIdealMeals" class="tab-content">
-            <section class="suggestions-section glass-panel">
-                <h2>Smart Suggestions</h2>
-                <p class="section-subtitle">Personalized based on your history and today's macros.</p>
-                <div class="suggestion-list" id="suggestionList">
+            <section class="suggestions-section glass-panel" style="border: none; background: transparent; box-shadow: none; padding: 0;">
+                <h2>Smart Recipe Discovery</h2>
+                <p class="section-subtitle">Personalized meals, snacks, shakes, and desserts based on your remaining macros.</p>
+                <div class="recipe-grid" id="suggestionList">
                     <!-- Suggestions will go here -->
                 </div>
             </section>
